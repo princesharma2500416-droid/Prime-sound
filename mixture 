@@ -1,0 +1,59 @@
+package com.hilao.app
+
+import android.media.audiofx.*
+
+object MixerEngine {
+    private var eq: Equalizer? = null
+    private var bass: BassBoost? = null
+    private var virt: Virtualizer? = null
+    private var reverb: PresetReverb? = null
+    private var loud: LoudnessEnhancer? = null
+
+    var ready = false
+    var bandCount = 0
+    var bandMin = 0
+    var bandMax = 0
+    var bandFreqs = listOf<Int>()
+
+    fun init(): Boolean {
+        if (ready) return true
+        try { eq = Equalizer(0, 0).also { it.enabled = true } } catch (e: Exception) {}
+        try { bass = BassBoost(0, 0).also { it.enabled = true } } catch (e: Exception) {}
+        try { virt = Virtualizer(0, 0).also { it.enabled = true } } catch (e: Exception) {}
+        try { reverb = PresetReverb(0, 0).also { it.enabled = true } } catch (e: Exception) {}
+        try { loud = LoudnessEnhancer(0).also { it.enabled = true } } catch (e: Exception) {}
+
+        eq?.let {
+            bandCount = it.numberOfBands.toInt()
+            bandMin = it.bandLevelRange[0].toInt()
+            bandMax = it.bandLevelRange[1].toInt()
+            bandFreqs = (0 until bandCount).map { b -> it.getCenterFreq(b.toShort()) / 1000 }
+        }
+        ready = eq != null || bass != null || virt != null || reverb != null || loud != null
+        return ready
+    }
+
+    // p = 0..100
+    private fun lvl(p: Int) = bandMin + ((bandMax - bandMin) * p / 100)
+
+    fun setBand(i: Int, p: Int) { try { eq?.setBandLevel(i.toShort(), lvl(p).toShort()) } catch (e: Exception) {} }
+    fun setBass(p: Int)   { try { bass?.setStrength((p * 10).toShort()) } catch (e: Exception) {} }
+    fun setSurround(p: Int) { try { virt?.setStrength((p * 10).toShort()) } catch (e: Exception) {} }
+    fun setLoud(p: Int)   { try { loud?.setTargetGain(p * 20) } catch (e: Exception) {} }   // max 2000 mB
+
+    fun setTreble(p: Int) {
+        if (bandCount < 2) return
+        setBand(bandCount - 1, p)
+        setBand(bandCount - 2, p)
+    }
+
+    fun setEcho(p: Int) {   // 0..100 -> preset
+        val presets = shortArrayOf(
+            PresetReverb.PRESET_NONE, PresetReverb.PRESET_SMALLROOM,
+            PresetReverb.PRESET_MEDIUMROOM, PresetReverb.PRESET_LARGEROOM,
+            PresetReverb.PRESET_MEDIUMHALL, PresetReverb.PRESET_LARGEHALL,
+            PresetReverb.PRESET_PLATE)
+        val idx = (p * (presets.size - 1)) / 100
+        try { reverb?.preset = presets[idx] } catch (e: Exception) {}
+    }
+}
